@@ -19,8 +19,8 @@ const pageMeta: Record<Page, { title: string; eyebrow: string }> = {
   leads: { title: '线索管理', eyebrow: '统一查看、分配并转化多渠道询盘' },
   customers: { title: '客户资产', eyebrow: '沉淀客户关系与全生命周期价值' },
   opportunities: { title: '商机管道', eyebrow: '从初步接触到合同签订' },
-  quotes: { title: '报价与 PI', eyebrow: '多币种报价、贸易条款与审批' },
-  orders: { title: '订单履约', eyebrow: '跟踪订单、交付与回款进度' },
+  quotes: { title: '报价管理', eyebrow: '人民币报价、含税金额与账期管理' },
+  orders: { title: '订单履约', eyebrow: '跟踪订单、国内交付与回款进度' },
 }
 
 const nav: Array<{ id: Page; label: string; icon: typeof LayoutDashboard; count?: number }> = [
@@ -28,7 +28,7 @@ const nav: Array<{ id: Page; label: string; icon: typeof LayoutDashboard; count?
   { id: 'leads', label: '线索', icon: Zap, count: 12 },
   { id: 'customers', label: '客户', icon: Building2 },
   { id: 'opportunities', label: '商机', icon: Target, count: 5 },
-  { id: 'quotes', label: '报价与 PI', icon: FileText },
+  { id: 'quotes', label: '报价管理', icon: FileText },
   { id: 'orders', label: '订单履约', icon: PackageCheck },
 ]
 
@@ -36,14 +36,14 @@ function Sidebar({ page, setPage, open, close, user, onLogout }: { page: Page; s
   return <>
     {open && <button className="scrim" onClick={close} aria-label="关闭导航" />}
     <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
-      <div className="brand"><div className="brand-mark"><span /></div><div><b>航迹</b><small>AI CRM</small></div></div>
+      <div className="brand"><div className="brand-mark"><span /></div><div><b>销途</b><small>AI CRM</small></div></div>
       <nav aria-label="主导航">
         <p className="nav-label">工作空间</p>
         {nav.map(item => <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => { setPage(item.id); close() }}>
           <item.icon size={18} strokeWidth={1.8} /><span>{item.label}</span>{item.count && <em>{item.count}</em>}
         </button>)}
         <p className="nav-label nav-label-gap">协作与洞察</p>
-        <button><Mail size={18} /><span>邮件中心</span><i className="dot" /></button>
+        <button><Mail size={18} /><span>消息中心</span><i className="dot" /></button>
         <button><Gauge size={18} /><span>数据分析</span></button>
       </nav>
       <div className="sidebar-foot">
@@ -71,20 +71,20 @@ function Dashboard({ openAI }: { openAI: (prompt?: string) => void }) {
     <section className="briefing">
       <div className="briefing-copy">
         <div className="ai-orbit"><Sparkles size={18} /></div>
-        <div><p className="kicker">AI 晨间简报</p><h2>今天先推进 4 个关键客户</h2><p>预计可推动 <b>$214,500</b> 商机进入下一阶段，其中 1 笔回款需要关注。</p></div>
+        <div><p className="kicker">AI 晨间简报</p><h2>今天先推进 4 个关键客户</h2><p>预计可推动 <b>¥214.5 万</b> 商机进入下一阶段，其中 1 笔回款需要关注。</p></div>
       </div>
       <div className="briefing-actions"><button onClick={() => openAI('展开今天的销售简报')}>展开简报 <ChevronRight size={16} /></button><span>刚刚更新</span></div>
     </section>
 
     <section className="metrics" aria-label="关键指标">
-      <article><div><span>本月销售额</span><CircleDollarSign size={18} /></div><strong>$286,420</strong><p><b>↑ 18.6%</b> 较上月</p></article>
+      <article><div><span>本月销售额</span><CircleDollarSign size={18} /></div><strong>¥286.4 万</strong><p><b>↑ 18.6%</b> 较上月</p></article>
       <article><div><span>新增询盘</span><Zap size={18} /></div><strong>126</strong><p><b>↑ 24</b> 条待首次响应</p></article>
       <article><div><span>商机转化率</span><Target size={18} /></div><strong>31.4%</strong><p><b>↑ 3.2%</b> 较上月</p></article>
-      <article className="warning"><div><span>待收款</span><HandCoins size={18} /></div><strong>$126,800</strong><p><b>2 笔</b> 已超过约定日期</p></article>
+      <article className="warning"><div><span>待收款</span><HandCoins size={18} /></div><strong>¥126.8 万</strong><p><b>2 笔</b> 已超过约定日期</p></article>
     </section>
 
     <section className="route-card">
-      <div className="section-head"><div><p className="kicker">LTC 航线</p><h2>业务推进轨迹</h2></div><button>查看完整管道 <ChevronRight size={16} /></button></div>
+      <div className="section-head"><div><p className="kicker">销售全链路</p><h2>业务推进轨迹</h2></div><button>查看完整管道 <ChevronRight size={16} /></button></div>
       <div className="route-track">
         {pipeline.map((item, index) => <div className={`route-stop ${item.tone}`} key={item.name}>
           <div className="route-node"><span>{index + 1}</span></div>
@@ -98,7 +98,7 @@ function Dashboard({ openAI }: { openAI: (prompt?: string) => void }) {
         <div className="section-head"><div><p className="kicker">AI 推荐 · 按成交影响排序</p><h2>今日优先跟进</h2></div><button>查看全部</button></div>
         <div className="priority-list">
           {priorities.map((item, index) => <article key={item.company}>
-            <span className="rank">0{index + 1}</span><div className="flag">{item.country}</div>
+            <span className="rank">0{index + 1}</span><div className="flag">{item.region}</div>
             <div className="priority-main"><b>{item.company}</b><p>{item.contact} · {item.action}</p></div>
             <div className={`tag ${item.risk.includes('风险') ? 'tag-risk' : ''}`}>{item.risk}</div>
             <time>{item.time}<small>建议联系</small></time>
@@ -122,8 +122,8 @@ function Dashboard({ openAI }: { openAI: (prompt?: string) => void }) {
 type Row = Record<string, string | number>
 function DataPage({ page, openAI }: { page: Page; openAI: (prompt?: string) => void }) {
   const config = useMemo(() => {
-    if (page === 'leads') return { rows: leads as Row[], tabs: ['全部线索', '待分配', '我的线索', '线索池'], columns: [['company','公司 / 询盘'], ['country','国家'], ['source','来源'], ['product','意向产品'], ['owner','负责人'], ['status','状态'], ['score','AI 评分']] }
-    if (page === 'customers') return { rows: customers as Row[], tabs: ['全部客户', '我的客户', '高潜客户', '公海池'], columns: [['company','客户名称'], ['country','国家'], ['level','分级'], ['owner','负责人'], ['value','历史成交'], ['last','最近互动'], ['health','健康度']] }
+    if (page === 'leads') return { rows: leads as Row[], tabs: ['全部线索', '待分配', '我的线索', '线索池'], columns: [['company','公司 / 询盘'], ['region','区域'], ['source','来源'], ['product','意向产品'], ['owner','负责人'], ['status','状态'], ['score','AI 评分']] }
+    if (page === 'customers') return { rows: customers as Row[], tabs: ['全部客户', '我的客户', '高潜客户', '公海池'], columns: [['company','客户名称'], ['region','区域'], ['level','分级'], ['owner','负责人'], ['value','历史成交'], ['last','最近互动'], ['health','健康度']] }
     if (page === 'opportunities') return { rows: opportunities as Row[], tabs: ['全部商机', '我的商机', '本月预计成交', '高风险'], columns: [['name','商机名称'], ['company','客户'], ['stage','阶段'], ['value','预计金额'], ['probability','AI 成交率'], ['close','预计成交']] }
     return { rows: [] as Row[], tabs: ['全部', '待处理', '审批中', '已完成'], columns: [] as string[][] }
   }, [page])
@@ -141,11 +141,11 @@ function DataPage({ page, openAI }: { page: Page; openAI: (prompt?: string) => v
 function AIAssistant({ open, close, initialPrompt, userName }: { open: boolean; close: () => void; initialPrompt: string; userName: string }) {
   const [value, setValue] = useState('')
   return <aside className={`ai-panel ${open ? 'ai-panel-open' : ''}`} aria-hidden={!open}>
-    <div className="ai-head"><div className="ai-identity"><div><Bot size={19} /></div><span><b>航迹 AI</b><small><i /> 已连接业务上下文</small></span></div><button onClick={close} aria-label="关闭 AI 助手"><X size={20} /></button></div>
+    <div className="ai-head"><div className="ai-identity"><div><Bot size={19} /></div><span><b>销途 AI</b><small><i /> 已连接业务上下文</small></span></div><button onClick={close} aria-label="关闭 AI 助手"><X size={20} /></button></div>
     <div className="ai-context"><Command size={15} /><span>当前上下文</span><b>销售作战台 · {userName}</b></div>
     <div className="chat">
       <div className="ai-message"><div className="bot-dot"><Sparkles size={14} /></div><div><p>{initialPrompt ? `好的，我来处理“${initialPrompt}”。` : `下午好，${userName}。今天有 4 个客户值得优先跟进。需要我先整理哪一位的客户简报？`}</p><span>你也可以直接让我记录跟进、查询销售数据或创建待办。</span></div></div>
-      <div className="suggestions"><button onClick={() => setValue('准备 Nordlicht 的客户简报')}>准备客户简报</button><button onClick={() => setValue('记录今天的客户跟进')}>记录一次跟进</button><button onClick={() => setValue('本月成交预测')}>查看成交预测</button></div>
+      <div className="suggestions"><button onClick={() => setValue('准备华东智控的客户简报')}>准备客户简报</button><button onClick={() => setValue('记录今天的客户跟进')}>记录一次跟进</button><button onClick={() => setValue('本月成交预测')}>查看成交预测</button></div>
     </div>
     <div className="composer"><div className="composer-box"><textarea value={value} onChange={e => setValue(e.target.value)} placeholder="直接说出你想做的事…" /><div><button aria-label="语音输入"><Mic size={18} /></button><span>AI 写操作将在执行前请你确认</span><button className="send" aria-label="发送"><Send size={17} /></button></div></div><small>AI 生成内容可能有误，请核对关键业务数据。</small></div>
   </aside>
@@ -174,7 +174,7 @@ export default function App() {
       <Topbar page={page} openMenu={() => setMenuOpen(true)} openAI={() => openAI()} />
       <div className="page-content">{page === 'dashboard' ? <Dashboard openAI={openAI} /> : page === 'leads' ? <LeadsPage /> : page === 'customers' ? <CustomersPage /> : page === 'opportunities' ? <OpportunitiesPage /> : page === 'quotes' ? <QuotesPage /> : <DataPage page={page} openAI={openAI} />}</div>
     </main>
-    <button className={`ai-fab ${aiOpen ? 'hidden' : ''}`} onClick={() => openAI()}><Sparkles size={20} /><span>问航迹 AI</span></button>
+    <button className={`ai-fab ${aiOpen ? 'hidden' : ''}`} onClick={() => openAI()}><Sparkles size={20} /><span>问销途 AI</span></button>
     <AIAssistant open={aiOpen} close={() => setAiOpen(false)} initialPrompt={prompt} userName={session.displayName} />
   </div>
 }

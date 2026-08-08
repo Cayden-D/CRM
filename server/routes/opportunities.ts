@@ -18,7 +18,6 @@ const opportunitySchema = z.object({
   name:z.string().trim().min(1).max(200),
   description:z.string().trim().max(10000).optional().nullable(),
   amount:z.coerce.number().min(0).max(9999999999999999.99).default(0),
-  currency:z.string().length(3).transform(value => value.toUpperCase()).default('USD'),
   expectedCloseDate:z.string().date().optional().nullable(),
   probability:z.coerce.number().min(0).max(100).optional().nullable(),
   lostReason:z.string().trim().max(200).optional().nullable(),
@@ -32,7 +31,7 @@ const stageSchema = z.object({
   lostReason:z.string().trim().max(200).optional().nullable(),
 })
 const activitySchema = z.object({
-  activityType:z.enum(['note','call','email','meeting','whatsapp']).default('note'),
+  activityType:z.enum(['note','call','email','meeting','wechat']).default('note'),
   content:z.string().trim().min(1).max(10000),
   nextAction:z.string().trim().max(240).optional().nullable(),
   nextActionAt:z.string().datetime({ offset:true }).optional().nullable(),
@@ -58,22 +57,19 @@ export async function opportunityRoutes(app:FastifyInstance) {
     if (input.data.status) { values.push(input.data.status); where.push(`o.status=$${values.length}`) }
     if (input.data.ownerId) { values.push(input.data.ownerId); where.push(`o.owner_id=$${values.length}`) }
     if (input.data.accountId) { values.push(input.data.accountId); where.push(`o.account_id=$${values.length}`) }
-    const opportunities = await db.query(`SELECT o.id,o.account_id,o.primary_contact_id,o.owner_id,o.stage_id,o.name,o.description,o.amount,o.currency,o.expected_close_date,o.probability,o.ai_predicted_probability,o.ai_recommended_action,o.status,o.lost_reason,o.created_at,o.updated_at,a.name AS account_name,a.country_code,c.full_name AS primary_contact_name,u.display_name AS owner_name,s.name AS stage_name,s.code AS stage_code,s.position AS stage_position,s.default_probability,s.is_won,s.is_lost FROM opportunities o JOIN accounts a ON a.id=o.account_id LEFT JOIN contacts c ON c.id=o.primary_contact_id LEFT JOIN users u ON u.id=o.owner_id JOIN opportunity_stages s ON s.id=o.stage_id WHERE ${where.join(' AND ')} ORDER BY s.position,o.expected_close_date NULLS LAST,o.created_at DESC LIMIT 300`,values)
+    const opportunities = await db.query(`SELECT o.id,o.account_id,o.primary_contact_id,o.owner_id,o.stage_id,o.name,o.description,o.amount,o.currency,o.expected_close_date,o.probability,o.ai_predicted_probability,o.ai_recommended_action,o.status,o.lost_reason,o.created_at,o.updated_at,a.name AS account_name,a.province,c.full_name AS primary_contact_name,u.display_name AS owner_name,s.name AS stage_name,s.code AS stage_code,s.position AS stage_position,s.default_probability,s.is_won,s.is_lost FROM opportunities o JOIN accounts a ON a.id=o.account_id LEFT JOIN contacts c ON c.id=o.primary_contact_id LEFT JOIN users u ON u.id=o.owner_id JOIN opportunity_stages s ON s.id=o.stage_id WHERE ${where.join(' AND ')} ORDER BY s.position,o.expected_close_date NULLS LAST,o.created_at DESC LIMIT 300`,values)
     const stageResult = await db.query(`SELECT id,name,code,position,default_probability,is_won,is_lost FROM opportunity_stages WHERE tenant_id=$1 ORDER BY position`,[tenantId])
-    const summarizeCurrencies = (rows:typeof opportunities.rows) => Array.from(rows.reduce((totals,row) => {
-      const current = totals.get(row.currency) ?? { currency:row.currency,totalAmount:0,weightedAmount:0 }
-      current.totalAmount += Number(row.amount)
-      current.weightedAmount += Number(row.amount)*Number(row.probability ?? row.default_probability)/100
-      totals.set(row.currency,current)
-      return totals
-    },new Map<string,{ currency:string;totalAmount:number;weightedAmount:number }>()).values())
+    const summarize = (rows:typeof opportunities.rows) => rows.reduce((totals,row) => ({
+      totalAmount:totals.totalAmount+Number(row.amount),
+      weightedAmount:totals.weightedAmount+Number(row.amount)*Number(row.probability ?? row.default_probability)/100,
+    }),{ totalAmount:0,weightedAmount:0 })
     const stages = stageResult.rows.map(stage => {
       const rows = opportunities.rows.filter(row => row.stage_id===stage.id)
-      return { ...stage,opportunity_count:rows.length,currency_totals:summarizeCurrencies(rows) }
+      return { ...stage,opportunity_count:rows.length,total_amount:summarize(rows).totalAmount,weighted_amount:summarize(rows).weightedAmount }
     })
-    const currencyTotals = summarizeCurrencies(opportunities.rows)
+    const totals = summarize(opportunities.rows)
     const today = new Date()
-    return { data:opportunities.rows,stages,summary:{ totalCount:opportunities.rowCount,currencyTotals,closingThisMonth:opportunities.rows.filter(row => { const close=row.expected_close_date?new Date(row.expected_close_date):null;return row.status==='open'&&close&&close.getUTCMonth()===today.getUTCMonth()&&close.getUTCFullYear()===today.getUTCFullYear() }).length } }
+    return { data:opportunities.rows,stages,summary:{ totalCount:opportunities.rowCount,...totals,closingThisMonth:opportunities.rows.filter(row => { const close=row.expected_close_date?new Date(row.expected_close_date):null;return row.status==='open'&&close&&close.getUTCMonth()===today.getUTCMonth()&&close.getUTCFullYear()===today.getUTCFullYear() }).length } }
   })
 
   app.get('/:id',{ preHandler:requireAuth },async (request,reply) => {
@@ -107,7 +103,7 @@ export async function opportunityRoutes(app:FastifyInstance) {
         if (!contact.rows[0]) { await client.query('ROLLBACK'); return reply.code(400).send({ error:'INVALID_CONTACT',message:'联系人不属于当前客户。' }) }
       }
       const status = stage.rows[0].is_won ? 'won' : stage.rows[0].is_lost ? 'lost' : 'open'
-      const result = await client.query(`INSERT INTO opportunities (tenant_id,account_id,primary_contact_id,owner_id,stage_id,name,description,amount,currency,expected_close_date,probability,status,lost_reason,created_by,closed_at) VALUES ($1,$2,$3,coalesce($4::uuid,$5::uuid),$6,$7,$8,$9,$10,$11,coalesce($12::numeric,$13::numeric),$14::varchar,$15,$5,CASE WHEN $14::text IN ('won','lost') THEN now() ELSE NULL END) RETURNING *`,[request.authUser.tenantId,d.accountId,d.primaryContactId,d.ownerId,request.authUser.sub,d.stageId,d.name,d.description,d.amount,d.currency,d.expectedCloseDate,d.probability,stage.rows[0].default_probability,status,d.lostReason])
+      const result = await client.query(`INSERT INTO opportunities (tenant_id,account_id,primary_contact_id,owner_id,stage_id,name,description,amount,currency,expected_close_date,probability,status,lost_reason,created_by,closed_at) VALUES ($1,$2,$3,coalesce($4::uuid,$5::uuid),$6,$7,$8,$9,'CNY',$10,coalesce($11::numeric,$12::numeric),$13::varchar,$14,$5,CASE WHEN $13::text IN ('won','lost') THEN now() ELSE NULL END) RETURNING *`,[request.authUser.tenantId,d.accountId,d.primaryContactId,d.ownerId,request.authUser.sub,d.stageId,d.name,d.description,d.amount,d.expectedCloseDate,d.probability,stage.rows[0].default_probability,status,d.lostReason])
       const opportunity = result.rows[0]
       await client.query(`INSERT INTO opportunity_stage_history (tenant_id,opportunity_id,to_stage_id,changed_by,note) VALUES ($1,$2,$3,$4,'创建商机')`,[request.authUser.tenantId,opportunity.id,d.stageId,request.authUser.sub])
       await client.query(`INSERT INTO audit_logs (tenant_id,actor_id,action,entity_type,entity_id,after_data,request_id) VALUES ($1,$2,'opportunity.create','opportunity',$3,$4,$5)`,[request.authUser.tenantId,request.authUser.sub,opportunity.id,JSON.stringify(opportunity),request.id])
@@ -121,7 +117,7 @@ export async function opportunityRoutes(app:FastifyInstance) {
     const input = updateSchema.omit({ stageId:true,accountId:true,primaryContactId:true }).safeParse(request.body)
     if (!id.success || !input.success || Object.keys(input.data).length===0) return reply.code(400).send({ error:'VALIDATION_ERROR' })
     if (input.data.ownerId && !hasPermission(request.authUser.permissions,'opportunity:*')) return reply.code(403).send({ error:'FORBIDDEN' })
-    const mapping:Record<string,string> = { accountId:'account_id',primaryContactId:'primary_contact_id',ownerId:'owner_id',name:'name',description:'description',amount:'amount',currency:'currency',expectedCloseDate:'expected_close_date',probability:'probability',lostReason:'lost_reason' }
+    const mapping:Record<string,string> = { accountId:'account_id',primaryContactId:'primary_contact_id',ownerId:'owner_id',name:'name',description:'description',amount:'amount',expectedCloseDate:'expected_close_date',probability:'probability',lostReason:'lost_reason' }
     const values:unknown[] = [id.data.id,request.authUser.tenantId,accessAll(request.authUser.permissions),request.authUser.sub]
     const sets = Object.entries(input.data).map(([key,value]) => { values.push(value); return `${mapping[key]}=$${values.length}` })
     const result = await db.query(`UPDATE opportunities SET ${sets.join(',')},updated_at=now() WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL AND ($3::boolean OR owner_id=$4::uuid) RETURNING *`,values)

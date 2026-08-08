@@ -35,7 +35,7 @@ try {
     companyName: `API Integration ${marker}`,
     contactName: 'Test Contact',
     email: `api-${marker}@example.com`,
-    countryCode: 'US',
+    province: '江苏省', city:'南京市',
     source: 'integration-test',
     priority: 'high',
   } })
@@ -50,7 +50,7 @@ try {
     contactName: 'Test Contact',
     email: `api-${marker}@example.com`,
     phone: null,
-    countryCode: 'US',
+    province: '江苏省', city:'南京市',
     source: 'integration-test',
     interestedProducts: 'C23 smart thermostat',
     status: 'contacted',
@@ -78,7 +78,7 @@ try {
   assert.equal(activities.json().data.length, 1)
 
   const converted = await app.inject({ method: 'POST', url: `/api/leads/${leadId}/convert`, headers: { authorization }, payload: {
-    createOpportunity: true, opportunityName: `Integration opportunity ${marker}`, amount: 12000, currency: 'USD',
+    createOpportunity: true, opportunityName: `Integration opportunity ${marker}`, amount: 12000,
   } })
   assert.equal(converted.statusCode, 201, converted.body)
   accountId = converted.json().data.account.id
