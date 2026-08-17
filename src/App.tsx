@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Bell, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Command,
   FileText, Gauge, HandCoins, LayoutDashboard, Mail, Menu, Mic, PackageCheck,
-  Plus, Search, Send, Settings, Sparkles, Target, LogOut, X, Zap,
+  Plus, Search, Send, Settings, Sparkles, Target, LogOut, X, Zap, LoaderCircle,
 } from 'lucide-react'
 import { activities, customers, leads, opportunities, pipeline, priorities } from './data'
 import LoginPage from './LoginPage'
@@ -10,7 +10,7 @@ import LeadsPage from './LeadsPage'
 import CustomersPage from './CustomersPage'
 import OpportunitiesPage from './OpportunitiesPage'
 import QuotesPage from './QuotesPage'
-import { clearToken, getCurrentUser, getToken, type SessionUser } from './api'
+import { ApiError,clearToken,getAiModels,getCurrentUser,getToken,sendAiMessage,type AiMessage,type AiModel,type SessionUser } from './api'
 
 type Page = 'dashboard' | 'leads' | 'customers' | 'opportunities' | 'quotes' | 'orders'
 
@@ -138,16 +138,21 @@ function DataPage({ page, openAI }: { page: Page; openAI: (prompt?: string) => v
   </div>
 }
 
-function AIAssistant({ open, close, initialPrompt, userName }: { open: boolean; close: () => void; initialPrompt: string; userName: string }) {
-  const [value, setValue] = useState('')
+function AIAssistant({ open, close, initialPrompt, userName, page }: { open: boolean; close: () => void; initialPrompt: string; userName: string; page: Page }) {
+  const [value,setValue]=useState(''),[messages,setMessages]=useState<AiMessage[]>([]),[conversationId,setConversationId]=useState<string|null>(null),[model,setModel]=useState<AiModel>('qwen3.7-flash'),[models,setModels]=useState<AiModel[]>(['qwen3.7-flash','qwen3.7-plus','qwen3.6-plus']),[configured,setConfigured]=useState(true),[sending,setSending]=useState(false),[error,setError]=useState('')
+  useEffect(()=>{if(initialPrompt)setValue(initialPrompt)},[initialPrompt])
+  useEffect(()=>{getAiModels().then(result=>{setModel(result.data.defaultModel);setModels(result.data.models);setConfigured(result.data.configured)}).catch(()=>{})},[])
+  async function send(){const message=value.trim();if(!message||sending)return;setValue('');setError('');setMessages(current=>[...current,{id:`pending-${Date.now()}`,role:'user',content:message,input_tokens:null,output_tokens:null,latency_ms:null,created_at:new Date().toISOString()}]);setSending(true);try{const result=await sendAiMessage({message,conversationId,model,context:{page,pageTitle:pageMeta[page].title}});setConversationId(result.data.conversationId);setMessages(current=>[...current,result.data.message])}catch(cause){setError(cause instanceof ApiError?cause.message:'AI 暂时无法响应。')}finally{setSending(false)}}
   return <aside className={`ai-panel ${open ? 'ai-panel-open' : ''}`} aria-hidden={!open}>
-    <div className="ai-head"><div className="ai-identity"><div><Bot size={19} /></div><span><b>销途 AI</b><small><i /> 已连接业务上下文</small></span></div><button onClick={close} aria-label="关闭 AI 助手"><X size={20} /></button></div>
+    <div className="ai-head"><div className="ai-identity"><div><Bot size={19} /></div><span><b>销途 AI</b><small><i className={configured?'':'offline'} /> {configured?'千问已连接':'等待配置千问'}</small></span></div><button onClick={close} aria-label="关闭 AI 助手"><X size={20} /></button></div>
     <div className="ai-context"><Command size={15} /><span>当前上下文</span><b>销售作战台 · {userName}</b></div>
     <div className="chat">
-      <div className="ai-message"><div className="bot-dot"><Sparkles size={14} /></div><div><p>{initialPrompt ? `好的，我来处理“${initialPrompt}”。` : `下午好，${userName}。今天有 4 个客户值得优先跟进。需要我先整理哪一位的客户简报？`}</p><span>你也可以直接让我记录跟进、查询销售数据或创建待办。</span></div></div>
-      <div className="suggestions"><button onClick={() => setValue('准备华东智控的客户简报')}>准备客户简报</button><button onClick={() => setValue('记录今天的客户跟进')}>记录一次跟进</button><button onClick={() => setValue('本月成交预测')}>查看成交预测</button></div>
+      {!messages.length&&<><div className="ai-message"><div className="bot-dot"><Sparkles size={14} /></div><div><p>你好，{userName}。我已经接入千问，可以协助分析销售和商品信息。</p><span>当前只提供分析与建议；涉及写入业务数据时会先请你确认。</span></div></div><div className="suggestions"><button onClick={() => setValue('准备一份客户跟进简报')}>准备客户简报</button><button onClick={() => setValue('给我一套有效的客户跟进策略')}>规划客户跟进</button><button onClick={() => setValue('如何优化采集商品的标题和SKU')}>优化商品信息</button></div></>}
+      {messages.map(message=><div className={`chat-message ${message.role}`} key={message.id}>{message.role==='assistant'&&<div className="bot-dot"><Sparkles size={14}/></div>}<div><p>{message.content}</p>{message.role==='assistant'&&message.latency_ms!=null&&<small>{(message.latency_ms/1000).toFixed(1)} 秒 · {model}</small>}</div></div>)}
+      {sending&&<div className="chat-message assistant"><div className="bot-dot"><LoaderCircle className="spin" size={14}/></div><div><p>正在思考…</p></div></div>}
+      {error&&<div className="ai-error">{error}</div>}
     </div>
-    <div className="composer"><div className="composer-box"><textarea value={value} onChange={e => setValue(e.target.value)} placeholder="直接说出你想做的事…" /><div><button aria-label="语音输入"><Mic size={18} /></button><span>AI 写操作将在执行前请你确认</span><button className="send" aria-label="发送"><Send size={17} /></button></div></div><small>AI 生成内容可能有误，请核对关键业务数据。</small></div>
+    <div className="composer"><div className="model-row"><span>模型</span><select value={model} onChange={e=>setModel(e.target.value as AiModel)}>{models.map(item=><option key={item}>{item}</option>)}</select></div><div className="composer-box"><textarea value={value} onChange={e => setValue(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send()}}} placeholder="直接说出你想做的事…" /><div><button aria-label="语音输入"><Mic size={18} /></button><span>AI 写操作将在执行前请你确认</span><button className="send" aria-label="发送" disabled={sending||!value.trim()} onClick={()=>void send()}><Send size={17} /></button></div></div><small>AI 生成内容可能有误，请核对关键业务数据。</small></div>
   </aside>
 }
 
@@ -175,6 +180,6 @@ export default function App() {
       <div className="page-content">{page === 'dashboard' ? <Dashboard openAI={openAI} /> : page === 'leads' ? <LeadsPage /> : page === 'customers' ? <CustomersPage /> : page === 'opportunities' ? <OpportunitiesPage /> : page === 'quotes' ? <QuotesPage /> : <DataPage page={page} openAI={openAI} />}</div>
     </main>
     <button className={`ai-fab ${aiOpen ? 'hidden' : ''}`} onClick={() => openAI()}><Sparkles size={20} /><span>问销途 AI</span></button>
-    <AIAssistant open={aiOpen} close={() => setAiOpen(false)} initialPrompt={prompt} userName={session.displayName} />
+    <AIAssistant open={aiOpen} close={() => setAiOpen(false)} initialPrompt={prompt} userName={session.displayName} page={page} />
   </div>
 }

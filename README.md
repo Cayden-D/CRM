@@ -12,7 +12,7 @@
 - 人民币报价单、服务器自动计价、国内运费、税额、账期和报价预览
 - JWT 登录、租户隔离、RBAC、审计日志和 PostgreSQL 迁移
 
-销售作战台及 AI 助手目前包含演示数据，不包含真实大模型调用。
+销售作战台指标目前包含演示数据；全局 AI 助手已接入阿里云百炼千问。
 
 ## 技术栈
 
@@ -47,7 +47,31 @@ npm run test:api
 npm run test:customers
 npm run test:opportunities
 npm run test:products-quotes
+npm run test:product-collection
+npm run test:ai
 ```
+
+## 1688 商品采集
+
+1. 登录 CRM，进入“报价管理 → 1688 采集 → 配置采集器”。
+2. 安装 Tampermonkey 脚本，生成并复制专用采集密钥。
+3. 在 1688 商品详情页点击右下角商品采集器，填写 CRM API 地址与密钥。
+4. 点击“采集此商品”即可保存完整商品；在列表页可启动本页或多页批量采集。
+
+采集结果会按来源商品 ID 幂等更新，完整保留标题、主图、详情图、视频、卖家、源类目、商品属性、价格区间、SKU 维度、规格价格、库存和原始商品快照，作为后续 AI 清洗与官方接口发布的输入。重新生成采集密钥会立即吊销旧密钥。
+
+## 千问大模型
+
+服务端通过阿里云百炼 OpenAI 兼容接口调用千问。将配置写入 `.env.local` 后重启 API：
+
+```env
+DASHSCOPE_API_KEY=YOUR_DASHSCOPE_API_KEY
+DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+QWEN_DEFAULT_MODEL=qwen3.7-flash
+QWEN_TIMEOUT_MS=60000
+```
+
+使用业务空间时，将 `DASHSCOPE_BASE_URL` 替换为 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。允许使用 `qwen3.7-flash`、`qwen3.7-plus` 和 `qwen3.6-plus`，默认优先选择 `qwen3.7-flash`。API Key 仅由后端读取，不会发送到浏览器。
 
 ## 数据模型约定
 

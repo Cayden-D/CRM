@@ -13,6 +13,8 @@ import { accountRoutes } from './routes/accounts.js'
 import { opportunityRoutes } from './routes/opportunities.js'
 import { productRoutes } from './routes/products.js'
 import { quoteRoutes } from './routes/quotes.js'
+import { productCollectionRoutes } from './routes/product-collections.js'
+import { aiRoutes } from './routes/ai.js'
 
 export async function buildApp() {
   const app = Fastify({
@@ -24,7 +26,7 @@ export async function buildApp() {
     origin: config.CORS_ORIGIN,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Collector-Key'],
   })
   await app.register(jwt, { secret: config.JWT_SECRET })
 
@@ -51,6 +53,8 @@ export async function buildApp() {
   await app.register(opportunityRoutes, { prefix: '/api/opportunities' })
   await app.register(productRoutes, { prefix: '/api/products' })
   await app.register(quoteRoutes, { prefix: '/api/quotes' })
+  await app.register(productCollectionRoutes, { prefix: '/api/product-collections' })
+  await app.register(aiRoutes, { prefix: '/api/ai' })
 
   return app
 }

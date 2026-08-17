@@ -1,4 +1,5 @@
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:3001'
+export const COLLECTOR_SCRIPT_URL = `${API_BASE}/api/product-collections/collector-script.user.js`
 const TOKEN_KEY = 'ai_crm_access_token'
 
 export type SessionUser = {
@@ -77,6 +78,11 @@ export type OpportunityBoard = { data:Opportunity[];stages:OpportunityStage[];su
 export type ProductPrice = { id?:string;min_quantity:number|string;unit_price:number|string;customer_level:'A'|'B'|'C'|'D'|null;valid_from:string|null;valid_until:string|null }
 export type Product = { id:string;sku:string;name:string;category:string|null;description:string|null;specifications:Record<string,string>;base_price:string;base_currency:string;status:'draft'|'active'|'inactive';created_at:string;updated_at:string;prices:ProductPrice[] }
 export type ProductInput = { sku:string;name:string;category?:string|null;description?:string|null;specifications?:Record<string,string>;basePrice:number;status:'draft'|'active'|'inactive';prices:Array<{minQuantity:number;unitPrice:number;customerLevel?:'A'|'B'|'C'|'D'|null;validFrom?:string|null;validUntil?:string|null}> }
+export type CollectedProduct = { id:string;source:'1688'|'alibaba';source_product_id:string;source_url:string;title:string;main_image_url:string|null;gallery_images:string[];detail_images:string[];video_url:string|null;description_url:string|null;currency:string;price_min:string|null;price_max:string|null;attributes:Record<string,string>;sku_props:unknown[];seller_name:string|null;seller_id:string|null;category_path:string|null;source_category_id:string|null;source_category_attributes:unknown[];tags:string[];collector_note:string|null;source_collected_at:string|null;raw_data:Record<string,unknown>;collector_mode:string|null;collector_version:string|null;processing_status:'collected'|'ai_processing'|'ai_completed'|'ready'|'published'|'failed';product_id:string|null;collector_name:string|null;variant_count:number;min_price:string|null;max_price:string|null;collected_at:string;created_at:string;updated_at:string }
+export type CollectedVariant = { id:string;position:number;external_sku_id:string|null;label:string;attributes:Record<string,string>;image_url:string|null;price_text:string|null;price:string|null;stock_text:string|null;stock:string|null;raw_data:Record<string,unknown> }
+export type CollectedProductDetail = { product:CollectedProduct;variants:CollectedVariant[] }
+export type AiModel = 'qwen3.7-flash'|'qwen3.7-plus'|'qwen3.6-plus'
+export type AiMessage = { id:string;role:'user'|'assistant';content:string;input_tokens:number|null;output_tokens:number|null;latency_ms:number|null;created_at:string }
 export type Quote = { id:string;account_id:string;opportunity_id:string|null;contact_id:string|null;owner_id:string|null;quote_number:string;version:number;status:string;currency:string;valid_until:string|null;payment_terms:string|null;shipping_cost:string;subtotal:string;discount_amount:string;tax_amount:string;total_amount:string;notes:string|null;created_at:string;updated_at:string;account_name:string;opportunity_name:string|null;contact_name:string|null;owner_name:string|null;item_count:number }
 export type QuoteItem = { id:string;quote_id:string;product_id:string|null;line_number:number;sku:string|null;description:string;specifications:Record<string,string>;quantity:string;unit:string;unit_price:string;discount_rate:string;line_total:string }
 export type QuoteInputItem = { productId:string;quantity:number;unit:string;unitPrice?:number|null;discountRate:number;description?:string|null;specifications?:Record<string,string> }
@@ -96,7 +102,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken()
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
+    headers: { ...(options.body != null ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
   })
   if (response.status === 401 && path !== '/api/auth/login') {
     clearToken()
@@ -172,6 +178,12 @@ export const getProduct=(id:string)=>request<{data:Product}>(`/api/products/${id
 export const createProduct=(data:ProductInput)=>request<{data:Product}>('/api/products',{method:'POST',body:JSON.stringify(cleanInput(data))})
 export const updateProduct=(id:string,data:Partial<ProductInput>)=>request<{data:Product}>(`/api/products/${id}`,{method:'PATCH',body:JSON.stringify(cleanInput(data))})
 export const deleteProduct=(id:string)=>request<void>(`/api/products/${id}`,{method:'DELETE'})
+export async function getCollectedProducts(params:{search?:string;source?:string;status?:string}={}){const query=new URLSearchParams();Object.entries(params).forEach(([key,value])=>{if(value)query.set(key,value)});return request<{data:CollectedProduct[]}>(`/api/product-collections?${query}`)}
+export const getCollectedProduct=(id:string)=>request<{data:CollectedProductDetail}>(`/api/product-collections/${id}`)
+export const deleteCollectedProduct=(id:string)=>request<void>(`/api/product-collections/${id}`,{method:'DELETE'})
+export const createCollectorKey=()=>request<{data:{id:string;name:string;key_prefix:string;key:string;created_at:string}}>('/api/product-collections/access-key',{method:'POST'})
+export const getAiModels=()=>request<{data:{provider:'qwen';configured:boolean;defaultModel:AiModel;models:AiModel[]}}>('/api/ai/models')
+export const sendAiMessage=(data:{message:string;conversationId?:string|null;model?:AiModel;context?:{page?:string;pageTitle?:string}})=>request<{data:{conversationId:string;message:AiMessage;model:string}}>('/api/ai/chat',{method:'POST',body:JSON.stringify(data)})
 export async function getQuotes(params:{search?:string;status?:string}={}){const query=new URLSearchParams();Object.entries(params).forEach(([key,value])=>{if(value)query.set(key,value)});return request<{data:Quote[]}>(`/api/quotes?${query}`)}
 export const getQuote=(id:string)=>request<{data:QuoteDetail}>(`/api/quotes/${id}`)
 export const createQuote=(data:QuoteInput)=>request<{data:{quote:Quote;items:QuoteItem[]}}>('/api/quotes',{method:'POST',body:JSON.stringify(cleanInput(data))})
