@@ -14,15 +14,13 @@ const accountSchema = z.object({
     name: z.string().trim().min(1).max(200),
     website: z.string().url().max(255).optional().nullable(),
     domain: z.string().trim().max(255).optional().nullable(),
-    countryCode: z.string().length(2).transform(value => value.toUpperCase()).optional().nullable(),
-    region: z.string().trim().max(100).optional().nullable(),
+    province: z.string().trim().max(50).optional().nullable(),
     city: z.string().trim().max(100).optional().nullable(),
+    district: z.string().trim().max(100).optional().nullable(),
+    address: z.string().trim().max(500).optional().nullable(),
     industry: z.string().trim().max(120).optional().nullable(),
     taxId: z.string().trim().max(100).optional().nullable(),
     creditLevel: z.enum(['A', 'B', 'C', 'D']).optional().nullable(),
-    complianceStatus: z.enum(['pending', 'approved', 'restricted', 'blocked']).default('pending'),
-    preferredLanguage: z.string().trim().max(16).optional().nullable(),
-    preferredCurrency: z.string().length(3).transform(value => value.toUpperCase()).optional().nullable(),
     lifecycleStatus: z.enum(['active', 'silent', 'public_pool', 'lost']).default('active'),
     source: z.string().trim().max(80).optional().nullable(),
     ownerId: z.string().uuid().optional().nullable(),
@@ -34,10 +32,8 @@ const contactSchema = z.object({
     department: z.string().trim().max(120).optional().nullable(),
     email: z.string().email().max(255).optional().nullable(),
     phone: z.string().trim().max(50).optional().nullable(),
-    whatsapp: z.string().trim().max(50).optional().nullable(),
-    timezone: z.string().trim().max(64).optional().nullable(),
-    language: z.string().trim().max(16).optional().nullable(),
-    preferredChannel: z.enum(['email', 'phone', 'whatsapp', 'meeting']).optional().nullable(),
+    wechat: z.string().trim().max(50).optional().nullable(),
+    preferredChannel: z.enum(['email', 'phone', 'wechat', 'meeting']).optional().nullable(),
     employmentStatus: z.enum(['active', 'left', 'unknown']).default('active'),
     isPrimary: z.boolean().default(false),
 });
@@ -71,8 +67,8 @@ export async function accountRoutes(app) {
         const offset = (input.data.page - 1) * input.data.pageSize;
         values.push(input.data.pageSize, offset);
         const result = await db.query(`
-      SELECT a.id,a.owner_id,a.name,a.website,a.domain::text,a.country_code,a.region,a.city,a.industry,a.tax_id,
-        a.credit_level,a.compliance_status,a.preferred_language,a.preferred_currency,a.lifecycle_status,a.source,
+      SELECT a.id,a.owner_id,a.name,a.website,a.domain::text,a.province,a.city,a.district,a.address,a.industry,a.tax_id,
+        a.credit_level,a.lifecycle_status,a.source,
         a.last_contact_at,a.created_at,a.updated_at,u.display_name AS owner_name,
         (SELECT count(*)::int FROM contacts c WHERE c.account_id=a.id AND c.deleted_at IS NULL) AS contact_count,
         (SELECT count(*)::int FROM opportunities o WHERE o.account_id=a.id AND o.deleted_at IS NULL AND o.status='open') AS open_opportunity_count,
@@ -95,7 +91,7 @@ export async function accountRoutes(app) {
         if (!account.rows[0])
             return reply.code(404).send({ error: 'NOT_FOUND', message: '客户不存在。' });
         const [contacts, opportunities, activities, tasks, orders, paymentSummary] = await Promise.all([
-            db.query(`SELECT id,full_name,job_title,department,email::text,phone,whatsapp,timezone,language,preferred_channel,employment_status,is_primary,created_at,updated_at FROM contacts WHERE account_id=$1 AND tenant_id=$2 AND deleted_at IS NULL ORDER BY is_primary DESC,created_at`, [id.data.id, tenantId]),
+            db.query(`SELECT id,full_name,job_title,department,email::text,phone,wechat,preferred_channel,employment_status,is_primary,created_at,updated_at FROM contacts WHERE account_id=$1 AND tenant_id=$2 AND deleted_at IS NULL ORDER BY is_primary DESC,created_at`, [id.data.id, tenantId]),
             db.query(`SELECT o.id,o.name,o.amount,o.currency,o.expected_close_date,o.probability,o.ai_predicted_probability,o.status,o.created_at,s.name AS stage_name,s.code AS stage_code FROM opportunities o JOIN opportunity_stages s ON s.id=o.stage_id WHERE o.account_id=$1 AND o.tenant_id=$2 AND o.deleted_at IS NULL ORDER BY o.created_at DESC`, [id.data.id, tenantId]),
             db.query(`SELECT DISTINCT a.id,a.activity_type,a.subject,a.content,a.occurred_at,a.next_action,a.next_action_at,a.ai_generated,u.display_name AS actor_name FROM activities a LEFT JOIN users u ON u.id=a.actor_id LEFT JOIN leads l ON l.id=a.lead_id LEFT JOIN opportunities o ON o.id=a.opportunity_id WHERE a.tenant_id=$2 AND (a.account_id=$1 OR l.converted_account_id=$1 OR o.account_id=$1) ORDER BY a.occurred_at DESC LIMIT 100`, [id.data.id, tenantId]),
             db.query(`SELECT DISTINCT t.id,t.title,t.description,t.priority,t.status,t.due_at,t.completed_at,u.display_name AS assignee_name FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id LEFT JOIN leads l ON l.id=t.lead_id LEFT JOIN opportunities o ON o.id=t.opportunity_id WHERE t.tenant_id=$2 AND (t.account_id=$1 OR l.converted_account_id=$1 OR o.account_id=$1) ORDER BY t.status,t.due_at NULLS LAST LIMIT 100`, [id.data.id, tenantId]),
@@ -116,7 +112,7 @@ export async function accountRoutes(app) {
         const client = await db.connect();
         try {
             await client.query('BEGIN');
-            const result = await client.query(`INSERT INTO accounts (tenant_id,owner_id,name,normalized_name,website,domain,country_code,region,city,industry,tax_id,credit_level,compliance_status,preferred_language,preferred_currency,lifecycle_status,source,created_by) VALUES ($1,coalesce($2::uuid,$3::uuid),$4::varchar,lower($4::text),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$3) RETURNING *`, [request.authUser.tenantId, d.ownerId, request.authUser.sub, d.name, d.website, d.domain?.toLowerCase(), d.countryCode, d.region, d.city, d.industry, d.taxId, d.creditLevel, d.complianceStatus, d.preferredLanguage, d.preferredCurrency, d.lifecycleStatus, d.source]);
+            const result = await client.query(`INSERT INTO accounts (tenant_id,owner_id,name,normalized_name,website,domain,province,city,district,address,industry,tax_id,credit_level,lifecycle_status,source,created_by) VALUES ($1,coalesce($2::uuid,$3::uuid),$4::varchar,lower($4::text),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$3) RETURNING *`, [request.authUser.tenantId, d.ownerId, request.authUser.sub, d.name, d.website, d.domain?.toLowerCase(), d.province, d.city, d.district, d.address, d.industry, d.taxId, d.creditLevel, d.lifecycleStatus, d.source]);
             await client.query(`INSERT INTO audit_logs (tenant_id,actor_id,action,entity_type,entity_id,after_data,request_id) VALUES ($1,$2,'account.create','account',$3,$4,$5)`, [request.authUser.tenantId, request.authUser.sub, result.rows[0].id, JSON.stringify(result.rows[0]), request.id]);
             await client.query('COMMIT');
             return reply.code(201).send({ data: result.rows[0] });
@@ -136,7 +132,7 @@ export async function accountRoutes(app) {
             return reply.code(400).send({ error: 'VALIDATION_ERROR' });
         if (input.data.ownerId && !hasPermission(request.authUser.permissions, 'account:*'))
             return reply.code(403).send({ error: 'FORBIDDEN', message: '当前账号没有分配客户的权限。' });
-        const mapping = { name: 'name', website: 'website', domain: 'domain', countryCode: 'country_code', region: 'region', city: 'city', industry: 'industry', taxId: 'tax_id', creditLevel: 'credit_level', complianceStatus: 'compliance_status', preferredLanguage: 'preferred_language', preferredCurrency: 'preferred_currency', lifecycleStatus: 'lifecycle_status', source: 'source', ownerId: 'owner_id' };
+        const mapping = { name: 'name', website: 'website', domain: 'domain', province: 'province', city: 'city', district: 'district', address: 'address', industry: 'industry', taxId: 'tax_id', creditLevel: 'credit_level', lifecycleStatus: 'lifecycle_status', source: 'source', ownerId: 'owner_id' };
         const values = [id.data.id, request.authUser.tenantId, canAccessAll(request.authUser.permissions), request.authUser.sub];
         const sets = Object.entries(input.data).map(([key, value]) => { values.push(key === 'domain' && typeof value === 'string' ? value.toLowerCase() : value); return `${mapping[key]}=$${values.length}${key === 'name' ? '::varchar' : ''}`; });
         if (input.data.name)
@@ -173,7 +169,7 @@ export async function accountRoutes(app) {
             const d = input.data;
             if (d.isPrimary)
                 await client.query('UPDATE contacts SET is_primary=false,updated_at=now() WHERE account_id=$1 AND deleted_at IS NULL', [id.data.id]);
-            const result = await client.query(`INSERT INTO contacts (tenant_id,account_id,full_name,job_title,department,email,phone,whatsapp,timezone,language,preferred_channel,employment_status,is_primary) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`, [request.authUser.tenantId, id.data.id, d.fullName, d.jobTitle, d.department, d.email?.toLowerCase(), d.phone, d.whatsapp, d.timezone, d.language, d.preferredChannel, d.employmentStatus, d.isPrimary]);
+            const result = await client.query(`INSERT INTO contacts (tenant_id,account_id,full_name,job_title,department,email,phone,wechat,preferred_channel,employment_status,is_primary) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`, [request.authUser.tenantId, id.data.id, d.fullName, d.jobTitle, d.department, d.email?.toLowerCase(), d.phone, d.wechat, d.preferredChannel, d.employmentStatus, d.isPrimary]);
             await client.query(`INSERT INTO audit_logs (tenant_id,actor_id,action,entity_type,entity_id,after_data,request_id) VALUES ($1,$2,'contact.create','contact',$3,$4,$5)`, [request.authUser.tenantId, request.authUser.sub, result.rows[0].id, JSON.stringify(result.rows[0]), request.id]);
             await client.query('COMMIT');
             return reply.code(201).send({ data: result.rows[0] });
@@ -201,7 +197,7 @@ export async function accountRoutes(app) {
             }
             if (input.data.isPrimary)
                 await client.query('UPDATE contacts SET is_primary=false,updated_at=now() WHERE account_id=$1 AND deleted_at IS NULL', [ids.data.id]);
-            const mapping = { fullName: 'full_name', jobTitle: 'job_title', department: 'department', email: 'email', phone: 'phone', whatsapp: 'whatsapp', timezone: 'timezone', language: 'language', preferredChannel: 'preferred_channel', employmentStatus: 'employment_status', isPrimary: 'is_primary' };
+            const mapping = { fullName: 'full_name', jobTitle: 'job_title', department: 'department', email: 'email', phone: 'phone', wechat: 'wechat', preferredChannel: 'preferred_channel', employmentStatus: 'employment_status', isPrimary: 'is_primary' };
             const values = [ids.data.contactId, ids.data.id, request.authUser.tenantId];
             const sets = Object.entries(input.data).map(([key, value]) => { values.push(value); return `${mapping[key]}=$${values.length}`; });
             const result = await client.query(`UPDATE contacts SET ${sets.join(',')},updated_at=now() WHERE id=$1 AND account_id=$2 AND tenant_id=$3 AND deleted_at IS NULL RETURNING *`, values);

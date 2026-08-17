@@ -18,12 +18,12 @@ export default function LoginPage({ onLogin }: { onLogin: (user: SessionUser) =>
 
   return <main className="login-page">
     <section className="login-signal">
-      <div className="login-brand"><div className="brand-mark"><span /></div><div><b>航迹</b><small>AI CRM</small></div></div>
-      <div className="signal-copy"><p className="signal-code"><Radio size={14} /> LIVE · GLOBAL SALES DESK</p><h1>每一条询盘，<br />都有清晰航向。</h1><p>连接跨时区客户、商机、报价与回款，让 AI 在正确的时间提示下一步。</p></div>
-      <div className="login-route" aria-label="从线索到回款的业务航线">
+      <div className="login-brand"><div className="brand-mark"><span /></div><div><b>销途</b><small>AI CRM</small></div></div>
+      <div className="signal-copy"><p className="signal-code"><Radio size={14} /> 实时 · 国内销售工作台</p><h1>每一次跟进，<br />都更接近成交。</h1><p>连接国内客户、商机、报价与回款，让 AI 在正确的时间提示下一步。</p></div>
+      <div className="login-route" aria-label="从线索到回款的销售全链路">
         {['线索', '客户', '商机', '报价', '订单', '回款'].map((item, i) => <div key={item}><span>{i + 1}</span><b>{item}</b></div>)}
       </div>
-      <div className="signal-foot"><span><Globe2 size={15} /> Shanghai · UTC+8</span><span><ShieldCheck size={15} /> 租户数据隔离已启用</span></div>
+      <div className="signal-foot"><span><Globe2 size={15} /> 上海 · 北京时间</span><span><ShieldCheck size={15} /> 租户数据隔离已启用</span></div>
     </section>
     <section className="login-form-side">
       <form className="login-card" onSubmit={submit}>

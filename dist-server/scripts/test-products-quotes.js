@@ -15,30 +15,31 @@ try {
     assert.equal(login.statusCode, 200, login.body);
     const authorization = `Bearer ${login.json().token}`;
     const marker = randomUUID().slice(0, 8);
-    const account = await app.inject({ method: 'POST', url: '/api/accounts', headers: { authorization }, payload: { name: `Quote Test ${marker}`, countryCode: 'DE', creditLevel: 'A', preferredCurrency: 'EUR', source: 'quote-integration-test' } });
+    const account = await app.inject({ method: 'POST', url: '/api/accounts', headers: { authorization }, payload: { name: `Quote Test ${marker}`, province: '江苏省', city: '苏州市', creditLevel: 'A', source: 'quote-integration-test' } });
     assert.equal(account.statusCode, 201, account.body);
     accountId = account.json().data.id;
-    const product = await app.inject({ method: 'POST', url: '/api/products', headers: { authorization }, payload: { sku: `SKU-${marker}`, name: 'Smart controller', category: 'Controls', description: 'Integration fixture', basePrice: 120, baseCurrency: 'EUR', specifications: { voltage: '230V' }, prices: [{ currency: 'EUR', minQuantity: 1, unitPrice: 100 }, { currency: 'EUR', minQuantity: 100, unitPrice: 80, customerLevel: 'A' }, { currency: 'USD', minQuantity: 1, unitPrice: 110 }] } });
+    const product = await app.inject({ method: 'POST', url: '/api/products', headers: { authorization }, payload: { sku: `SKU-${marker}`, name: 'Smart controller', category: 'Controls', description: 'Integration fixture', basePrice: 120, specifications: { voltage: '220V' }, prices: [{ minQuantity: 1, unitPrice: 100 }, { minQuantity: 100, unitPrice: 80, customerLevel: 'A' }] } });
     assert.equal(product.statusCode, 201, product.body);
     productId = product.json().data.id;
     const listed = await app.inject({ method: 'GET', url: `/api/products?search=${marker}`, headers: { authorization } });
     assert.equal(listed.statusCode, 200, listed.body);
     assert.equal(listed.json().data.length, 1);
-    assert.equal(listed.json().data[0].prices.length, 3);
+    assert.equal(listed.json().data[0].prices.length, 2);
     const updatedProduct = await app.inject({ method: 'PATCH', url: `/api/products/${productId}`, headers: { authorization }, payload: { description: 'Updated integration fixture' } });
     assert.equal(updatedProduct.statusCode, 200, updatedProduct.body);
-    const quote = await app.inject({ method: 'POST', url: '/api/quotes', headers: { authorization }, payload: { documentType: 'pi', accountId, currency: 'EUR', incoterm: 'CIF', validUntil: '2026-09-30', paymentTerms: '30% deposit, 70% before shipment', shippingCost: 100, insuranceCost: 50, items: [{ productId, quantity: 150, unit: 'pcs', discountRate: 5 }] } });
+    const quote = await app.inject({ method: 'POST', url: '/api/quotes', headers: { authorization }, payload: { accountId, validUntil: '2026-09-30', paymentTerms: '预付30%，验收后付清', shippingCost: 100, taxAmount: 50, items: [{ productId, quantity: 150, unit: '件', discountRate: 5 }] } });
     assert.equal(quote.statusCode, 201, quote.body);
     quoteId = quote.json().data.quote.id;
-    assert.match(quote.json().data.quote.quote_number, /^PI-\d{8}-\d{4}$/);
+    assert.match(quote.json().data.quote.quote_number, /^BJ-\d{8}-\d{4}$/);
+    assert.equal(quote.json().data.quote.currency.trim(), 'CNY');
     assert.equal(Number(quote.json().data.items[0].unit_price), 80);
     assert.equal(Number(quote.json().data.items[0].line_total), 11400);
     assert.equal(Number(quote.json().data.quote.total_amount), 11550);
     const detail = await app.inject({ method: 'GET', url: `/api/quotes/${quoteId}`, headers: { authorization } });
     assert.equal(detail.statusCode, 200, detail.body);
-    assert.equal(detail.json().data.quote.incoterm, 'CIF');
+    assert.equal(detail.json().data.quote.province, '江苏省');
     assert.equal(detail.json().data.items.length, 1);
-    const updatedQuote = await app.inject({ method: 'PATCH', url: `/api/quotes/${quoteId}`, headers: { authorization }, payload: { shippingCost: 0, insuranceCost: 0, discountAmount: 0, taxAmount: 0, items: [{ productId, quantity: 10, unit: 'pcs', discountRate: 0 }] } });
+    const updatedQuote = await app.inject({ method: 'PATCH', url: `/api/quotes/${quoteId}`, headers: { authorization }, payload: { shippingCost: 0, discountAmount: 0, taxAmount: 0, items: [{ productId, quantity: 10, unit: '件', discountRate: 0 }] } });
     assert.equal(updatedQuote.statusCode, 200, updatedQuote.body);
     assert.equal(Number(updatedQuote.json().data.total_amount), 1000);
     const quoteList = await app.inject({ method: 'GET', url: `/api/quotes?search=${marker}`, headers: { authorization } });
@@ -52,7 +53,7 @@ try {
     const quoteAudits = await db.query(`SELECT count(*)::text FROM audit_logs WHERE entity_type='quote' AND entity_id=$1`, [quoteId]);
     assert.equal(Number(productAudits.rows[0].count), 3);
     assert.equal(Number(quoteAudits.rows[0].count), 3);
-    console.log(JSON.stringify({ productCrud: 'ok', tierPricing: 'ok', quotePi: 'ok', serverCalculation: 'ok', tradeTerms: 'ok', productAudit: 3, quoteAudit: 3 }));
+    console.log(JSON.stringify({ productCrud: 'ok', domesticTierPricing: 'ok', cnyQuote: 'ok', serverCalculation: 'ok', taxAndFreight: 'ok', productAudit: 3, quoteAudit: 3 }));
 }
 finally {
     if (quoteId) {

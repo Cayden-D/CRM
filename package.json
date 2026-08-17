@@ -13,6 +13,8 @@
     "test:customers": "tsx scripts/test-customers.ts",
     "test:opportunities": "tsx scripts/test-opportunities.ts",
     "test:products-quotes": "tsx scripts/test-products-quotes.ts",
+    "test:product-collection": "tsx scripts/test-product-collection.ts",
+    "test:ai": "tsx scripts/test-ai.ts",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"

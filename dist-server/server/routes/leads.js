@@ -13,7 +13,8 @@ const leadSchema = z.object({
     email: z.string().email().max(255).optional().nullable(),
     phone: z.string().trim().max(50).optional().nullable(),
     website: z.string().url().max(255).optional().nullable(),
-    countryCode: z.string().length(2).transform(value => value.toUpperCase()).optional().nullable(),
+    province: z.string().trim().max(50).optional().nullable(),
+    city: z.string().trim().max(100).optional().nullable(),
     source: z.string().trim().max(80).optional().nullable(),
     interestedProducts: z.string().trim().max(2000).optional().nullable(),
     inquiryText: z.string().trim().max(10000).optional().nullable(),
@@ -48,7 +49,7 @@ export async function leadRoutes(app) {
         const offset = (input.data.page - 1) * input.data.pageSize;
         params.push(input.data.pageSize, offset);
         const result = await db.query(`
-      SELECT l.id, l.company_name, l.contact_name, l.email::text, l.phone, l.country_code,
+      SELECT l.id, l.company_name, l.contact_name, l.email::text, l.phone, l.province, l.city,
         l.source, l.interested_products, l.status, l.priority, l.allocation_score, l.owner_id,
         l.next_follow_up_at, l.created_at, u.display_name AS owner_name, count(*) OVER()::int AS total_count
       FROM leads l LEFT JOIN users u ON u.id = l.owner_id
@@ -78,9 +79,9 @@ export async function leadRoutes(app) {
             await client.query('BEGIN');
             const d = input.data;
             const result = await client.query(`
-        INSERT INTO leads (tenant_id, owner_id, company_name, contact_name, email, phone, website, country_code, source, interested_products, inquiry_text, priority, next_follow_up_at, created_by)
-        VALUES ($1, coalesce($2::uuid, $3::uuid), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $3::uuid) RETURNING *
-      `, [request.authUser.tenantId, d.ownerId, request.authUser.sub, d.companyName, d.contactName, d.email?.toLowerCase(), d.phone, d.website, d.countryCode, d.source, d.interestedProducts, d.inquiryText, d.priority, d.nextFollowUpAt]);
+        INSERT INTO leads (tenant_id, owner_id, company_name, contact_name, email, phone, website, province, city, source, interested_products, inquiry_text, priority, next_follow_up_at, created_by)
+        VALUES ($1, coalesce($2::uuid, $3::uuid), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $3::uuid) RETURNING *
+      `, [request.authUser.tenantId, d.ownerId, request.authUser.sub, d.companyName, d.contactName, d.email?.toLowerCase(), d.phone, d.website, d.province, d.city, d.source, d.interestedProducts, d.inquiryText, d.priority, d.nextFollowUpAt]);
             const lead = result.rows[0];
             await client.query(`INSERT INTO audit_logs (tenant_id, actor_id, action, entity_type, entity_id, after_data, request_id) VALUES ($1,$2,'lead.create','lead',$3,$4,$5)`, [request.authUser.tenantId, request.authUser.sub, lead.id, JSON.stringify(lead), request.id]);
             await client.query('COMMIT');
@@ -101,7 +102,7 @@ export async function leadRoutes(app) {
             return reply.code(400).send({ error: 'VALIDATION_ERROR' });
         if (input.data.ownerId && !hasPermission(request.authUser.permissions, 'lead:assign') && !hasPermission(request.authUser.permissions, 'lead:*'))
             return reply.code(403).send({ error: 'FORBIDDEN', message: '当前账号没有分配线索的权限。' });
-        const mapping = { companyName: 'company_name', contactName: 'contact_name', email: 'email', phone: 'phone', website: 'website', countryCode: 'country_code', source: 'source', interestedProducts: 'interested_products', inquiryText: 'inquiry_text', priority: 'priority', nextFollowUpAt: 'next_follow_up_at', ownerId: 'owner_id', status: 'status' };
+        const mapping = { companyName: 'company_name', contactName: 'contact_name', email: 'email', phone: 'phone', website: 'website', province: 'province', city: 'city', source: 'source', interestedProducts: 'interested_products', inquiryText: 'inquiry_text', priority: 'priority', nextFollowUpAt: 'next_follow_up_at', ownerId: 'owner_id', status: 'status' };
         const canManageAll = hasPermission(request.authUser.permissions, 'lead:*');
         const values = [id.data.id, request.authUser.tenantId, canManageAll, request.authUser.sub];
         const sets = Object.entries(input.data).map(([key, value]) => { values.push(value); return `${mapping[key]} = $${values.length}`; });

@@ -12,7 +12,7 @@ const duplicateSchema = z.object({
 })
 const idSchema = z.object({ id: z.string().uuid() })
 const activitySchema = z.object({
-  activityType: z.enum(['note', 'call', 'email', 'meeting', 'whatsapp']).default('note'),
+  activityType: z.enum(['note', 'call', 'email', 'meeting', 'wechat']).default('note'),
   subject: z.string().trim().max(200).optional().nullable(),
   content: z.string().trim().min(1).max(10000),
   occurredAt: z.string().datetime({ offset: true }).optional(),
@@ -24,7 +24,6 @@ const conversionSchema = z.object({
   createOpportunity: z.boolean().default(true),
   opportunityName: z.string().trim().min(1).max(200).optional(),
   amount: z.coerce.number().min(0).default(0),
-  currency: z.string().length(3).transform(value => value.toUpperCase()).default('USD'),
   expectedCloseDate: z.string().date().optional().nullable(),
   force: z.boolean().default(false),
 })
@@ -117,7 +116,7 @@ export async function leadWorkflowRoutes(app: FastifyInstance) {
       const accountName = input.data.accountName ?? lead.company_name
       const duplicate = await client.query(`SELECT id,name,similarity(lower(name),lower($2)) AS score FROM accounts WHERE tenant_id=$1 AND deleted_at IS NULL AND similarity(lower(name),lower($2))>=.72 ORDER BY score DESC LIMIT 3`, [request.authUser.tenantId, accountName])
       if (duplicate.rows.length && !input.data.force) { await client.query('ROLLBACK'); return reply.code(409).send({ error: 'DUPLICATE_ACCOUNT', message: '发现名称相似的现有客户，请确认后再转化。', details: duplicate.rows }) }
-      const account = await client.query(`INSERT INTO accounts (tenant_id,owner_id,name,normalized_name,website,country_code,source,created_by) VALUES ($1::uuid,$2::uuid,$3::varchar,lower($3::text),$4::varchar,$5::char(2),$6::varchar,$2::uuid) RETURNING *`, [request.authUser.tenantId, lead.owner_id ?? request.authUser.sub, accountName, lead.website, lead.country_code, lead.source])
+      const account = await client.query(`INSERT INTO accounts (tenant_id,owner_id,name,normalized_name,website,province,city,source,created_by) VALUES ($1::uuid,$2::uuid,$3::varchar,lower($3::text),$4::varchar,$5::varchar,$6::varchar,$7::varchar,$2::uuid) RETURNING *`, [request.authUser.tenantId, lead.owner_id ?? request.authUser.sub, accountName, lead.website, lead.province, lead.city, lead.source])
       let contact = null
       if (lead.contact_name || lead.email || lead.phone) {
         contact = (await client.query(`INSERT INTO contacts (tenant_id,account_id,full_name,email,phone,is_primary) VALUES ($1,$2,$3,$4,$5,true) RETURNING *`, [request.authUser.tenantId, account.rows[0].id, lead.contact_name ?? lead.company_name, lead.email, lead.phone])).rows[0]
@@ -125,7 +124,7 @@ export async function leadWorkflowRoutes(app: FastifyInstance) {
       let opportunity = null
       if (input.data.createOpportunity) {
         const stage = await client.query(`SELECT id FROM opportunity_stages WHERE tenant_id=$1 AND code='initial_contact'`, [request.authUser.tenantId])
-        opportunity = (await client.query(`INSERT INTO opportunities (tenant_id,account_id,primary_contact_id,owner_id,source_lead_id,stage_id,name,amount,currency,expected_close_date,probability,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,20,$4) RETURNING *`, [request.authUser.tenantId, account.rows[0].id, contact?.id ?? null, lead.owner_id ?? request.authUser.sub, lead.id, stage.rows[0].id, input.data.opportunityName ?? `${accountName} 首次商机`, input.data.amount, input.data.currency, input.data.expectedCloseDate])).rows[0]
+        opportunity = (await client.query(`INSERT INTO opportunities (tenant_id,account_id,primary_contact_id,owner_id,source_lead_id,stage_id,name,amount,currency,expected_close_date,probability,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'CNY',$9,20,$4) RETURNING *`, [request.authUser.tenantId, account.rows[0].id, contact?.id ?? null, lead.owner_id ?? request.authUser.sub, lead.id, stage.rows[0].id, input.data.opportunityName ?? `${accountName} 首次商机`, input.data.amount, input.data.expectedCloseDate])).rows[0]
       }
       await client.query(`UPDATE leads SET status='converted',converted_account_id=$1,converted_opportunity_id=$2,converted_at=now() WHERE id=$3`, [account.rows[0].id, opportunity?.id ?? null, lead.id])
       await client.query(`INSERT INTO audit_logs (tenant_id,actor_id,action,entity_type,entity_id,after_data,request_id) VALUES ($1,$2,'lead.convert','lead',$3,$4,$5)`, [request.authUser.tenantId, request.authUser.sub, lead.id, JSON.stringify({ accountId: account.rows[0].id, opportunityId: opportunity?.id ?? null }), request.id])

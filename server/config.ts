@@ -15,6 +15,10 @@ const schema = z.object({
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().default('8h'),
   CORS_ORIGIN: z.string().default('http://127.0.0.1:5173'),
+  DASHSCOPE_API_KEY: z.string().min(1).optional(),
+  DASHSCOPE_BASE_URL: z.string().url().default('https://dashscope.aliyuncs.com/compatible-mode/v1'),
+  QWEN_DEFAULT_MODEL: z.enum(['qwen3.7-flash','qwen3.7-plus','qwen3.6-plus']).default('qwen3.7-flash'),
+  QWEN_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
 })
 
 const parsed = schema.safeParse(process.env)
