@@ -22,18 +22,24 @@
 
 ## 本地启动
 
+Windows 用户完成首次配置后，可以直接双击项目根目录的 `启动CRM.cmd`。启动器会检查环境和端口，启动前端与 API，等待服务就绪后打开浏览器。请保持启动窗口打开；按 `Enter` 可停止由该窗口启动的服务。
+
+首次配置：
+
 ```powershell
 npm install
-Copy-Item .env.example .env
+Copy-Item .env.example .env.local
+$env:CRM_DB_PASSWORD = '<PostgreSQL postgres 用户密码>'
 ./database/init-db.ps1
+$env:CRM_ADMIN_PASSWORD = '<至少 12 位的管理员密码>'
 npm run create-admin
 ```
 
-分别启动前端和 API：
+也可以分别手动启动前端和 API：
 
 ```powershell
-npm run dev
 npm run dev:api
+npm run dev -- --host 127.0.0.1
 ```
 
 前端默认地址为 `http://127.0.0.1:5173`，后端默认地址为 `http://127.0.0.1:3001`。
